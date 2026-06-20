@@ -1,0 +1,265 @@
+-- [[ CẤU HÌNH & KHỞI TẠO ]]
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local ESP_Enabled = false
+local PlayerTeamCheck = false
+local NPCTeamCheck = false
+local ESP_Storage = {}
+
+-- Lấy PlayerGui an toàn
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+if PlayerGui:FindFirstChild("UltraESP_Menu") then PlayerGui["UltraESP_Menu"]:Destroy() end
+
+-- [[ TẠO MENU UI NÂNG CẤP ]]
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "UltraESP_Menu"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = PlayerGui
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 200, 0, 290) -- Tăng kích thước để chứa thêm nút và ô báo Bug
+MainFrame.Position = UDim2.new(0.05, 0, 0.25, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local function StyleElement(element, radius, bg)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius)
+    corner.Parent = element
+    if bg then element.BackgroundColor3 = bg end
+    element.BorderSizePixel = 0
+end
+StyleElement(MainFrame, 8)
+
+-- Tiêu đề Menu
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.Text = "Hưng Hub"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 14
+Title.Font = Enum.Font.SourceSansBold
+Title.BackgroundTransparency = 1
+Title.Parent = MainFrame
+
+-- Hàm tạo các nút chức năng nhanh
+local function CreateButton(text, yPos, defaultColor)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 170, 0, 32)
+    btn.Position = UDim2.new(0.5, -85, 0, yPos)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 13
+    btn.Font = Enum.Font.SourceSansBold
+    btn.Parent = MainFrame
+    StyleElement(btn, 6, defaultColor)
+    return btn
+end
+
+local ToggleBtn = CreateButton("ESP: OFF", 35, Color3.fromRGB(200, 50, 50))
+local PCheckBtn = CreateButton("Player Team Check: OFF", 72, Color3.fromRGB(120, 120, 120))
+local NCheckBtn = CreateButton("NPC Team Check: OFF", 109, Color3.fromRGB(120, 120, 120))
+
+-- [[ KHU VỰC GỬI BUG ĐẾN n3ongirl4 ]]
+local BugBox = Instance.new("TextBox")
+BugBox.Size = UDim2.new(0, 170, 0, 40)
+BugBox.Position = UDim2.new(0.5, -85, 0, 150)
+BugBox.PlaceholderText = "Please enter the problem you are experiencing!"
+BugBox.Text = ""
+BugBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+BugBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+BugBox.TextSize = 12
+BugBox.Font = Enum.Font.SourceSans
+BugBox.ClearTextOnFocus = false
+BugBox.MultiLine = true
+BugBox.Parent = MainFrame
+StyleElement(BugBox, 6, Color3.fromRGB(40, 40, 40))
+
+local SendBugBtn = CreateButton("Send bug for me", 195, Color3.fromRGB(0, 120, 200))
+SendBugBtn.TextSize = 11
+
+local Hint = Instance.new("TextLabel")
+Hint.Size = UDim2.new(1, 0, 0, 20)
+Hint.Position = UDim2.new(0, 0, 0, 235)
+Hint.Text = "Press [ M ] to hide/open Menu"
+Hint.TextColor3 = Color3.fromRGB(180, 180, 180)
+Hint.TextSize = 11
+Hint.Font = Enum.Font.SourceSansItalic
+Hint.BackgroundTransparency = 1
+Hint.Parent = MainFrame
+
+-- [[ LOGIC ẨN/HIỆN MENU ]]
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.M then
+        MainFrame.Visible = not MainFrame.Visible
+    end
+end)
+
+-- [[ LOGIC GỬI BUG ]]
+SendBugBtn.MouseButton1Click:Connect(function()
+    local text = BugBox.Text
+    if text == "" or text == "Please enter the problem you are experiencing!" then 
+        SendBugBtn.Text = "Enter content bug bro!"
+        task.wait(1.5)
+        SendBugBtn.Text = "You can send bug for me fix!"
+        return 
+    end
+    
+    -- Format tin nhắn báo cáo chỉn chu
+    local reportData = string.format("[BUG REPORT] Người gửi: %s | Nội dung: %s", LocalPlayer.Name, text)
+    
+    -- Tự động copy vào bộ nhớ tạm (Clipboard) của thiết bị người dùng
+    if setclipboard or toclipboard then
+        local copyFunc = setclipboard or toclipboard
+        copyFunc(reportData)
+        BugBox.Text = ""
+        SendBugBtn.Text = "Thanks You for send Bug!"
+    else
+        SendBugBtn.Text = "ERROR 404"
+    end
+    
+    task.wait(3)
+    SendBugBtn.Text = "Send Bug"
+end)
+
+-- [[ HÀM KIỂM TRA ĐỒNG MINH NPC (DỰA TRÊN SÁT THƯƠNG / TEAM CỦA GAME) ]]
+local function IsFriendlyNPC(model)
+    -- Cách 1: Kiểm tra nếu game có config thuộc tính Team / Alignment trong Model
+    if model:FindFirstChild("Team") or model:GetAttribute("Team") then
+        local npcTeam = model:GetAttribute("Team") or (model:FindFirstChild("Team") and model.Team.Value)
+        if LocalPlayer.Team and npcTeam == LocalPlayer.Team.Name then return true end
+    end
+    
+    -- Cách 2: Quét tag hoặc tên Folder chứa (Phổ biến ở các game như Grand Piece, Anime Fighting, Bedwars, v.v.)
+    local parentName = model.Parent and model.Parent.Name:lower()
+    if parentName:find("ally") or parentName:find("friend") or parentName:find("đồng minh") then
+        return true
+    end
+    
+    -- Cách 3: Kiểm tra cơ chế ForceField (Nếu NPC có khiên bảo vệ cùng loại hoặc không gây hại)
+    if model:FindFirstChildOfClass("ForceField") then return true end
+
+    return false
+end
+
+-- [[ HÀM TẠO TAG ESP ]]
+local function CreateESP(model, isNPC)
+    if ESP_Storage[model] then return end 
+
+    local head = model:FindFirstChild("Head") or model:FindFirstChildWhichIsA("BasePart")
+    if not head then return end
+
+    local bgu = Instance.new("BillboardGui")
+    bgu.Name = "ESP_Tag"
+    bgu.Size = UDim2.new(0, 250, 0, 50)
+    bgu.AlwaysOnTop = true
+    bgu.ExtentsOffset = Vector3.new(0, 2.5, 0)
+    bgu.Adornee = head
+    bgu.Enabled = ESP_Enabled
+    bgu.Parent = head
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.TextSize = 13
+    label.Font = Enum.Font.SourceSansBold
+    label.TextStrokeTransparency = 0
+    label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    label.Parent = bgu
+
+    ESP_Storage[model] = {Gui = bgu, Label = label, IsNPC = isNPC}
+end
+
+-- [[ VÒNG LẶP QUÉT ĐỐI TƯỢNG (1.5 GIÂY / LẦN) ]]
+task.spawn(function()
+    while true do
+        if ESP_Enabled then
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= LocalPlayer and p.Character then CreateESP(p.Character, false) end
+            end
+            for _, obj in ipairs(Workspace:GetDescendants()) do
+                if obj:IsA("Model") and obj:FindFirstChildOfClass("Humanoid") then
+                    if not Players:GetPlayerFromCharacter(obj) and obj ~= LocalPlayer.Character then
+                        CreateESP(obj, true)
+                    end
+                end
+            end
+        end
+        task.wait(1.5)
+    end
+end)
+
+-- [[ CẬP NHẬT MÀU SẮC & KHOẢNG CÁCH ]]
+RunService.RenderStepped:Connect(function()
+    if not ESP_Enabled then return end
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    
+    for model, data in pairs(ESP_Storage) do
+        if model and model.Parent and data.Gui and data.Gui.Parent then
+            local targetRoot = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+            if root and targetRoot then
+                local distance = math.floor((root.Position - targetRoot.Position).Magnitude)
+                local color = Color3.fromRGB(255, 255, 255)
+                
+                if data.IsNPC then
+                    -- Xử lý màu sắc cho NPC
+                    if NPCTeamCheck and IsFriendlyNPC(model) then
+                        color = Color3.fromRGB(50, 255, 50) -- 🟢 NPC Đồng Minh: Xanh Lá
+                    else
+                        color = Color3.fromRGB(255, 50, 50) -- 🔴 NPC Địch: Đỏ
+                    end
+                    data.Label.Text = string.format("[NPC] [%s] %d Studs", model.Name, distance)
+                else
+                    -- Xử lý màu sắc cho Người chơi thật
+                    local p = Players:GetPlayerFromCharacter(model)
+                    if PlayerTeamCheck and p and p.Team == LocalPlayer.Team then
+                        color = Color3.fromRGB(50, 255, 50) -- 🟢 Player Chung Team: Xanh Lá
+                    else
+                        color = Color3.fromRGB(0, 150, 255) -- 🔵 Player Địch: Xanh Dương
+                    end
+                    data.Label.Text = string.format("[%s] %d Studs", model.Name, distance)
+                end
+                
+                data.Label.TextColor3 = color
+                data.Gui.Enabled = true
+            else
+                data.Gui.Enabled = false
+            end
+        else
+            if data.Gui then data.Gui:Destroy() end
+            ESP_Storage[model] = nil
+        end
+    end
+end)
+
+-- [[ LOGIC CÁC NÚT BẤM ]]
+ToggleBtn.MouseButton1Click:Connect(function()
+    if not MainFrame.Visible then return end
+    ESP_Enabled = not ESP_Enabled
+    ToggleBtn.Text = ESP_Enabled and "ESP: ON" or "ESP: OFF"
+    ToggleBtn.BackgroundColor3 = ESP_Enabled and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(200, 50, 50)
+    if not ESP_Enabled then
+        for _, d in pairs(ESP_Storage) do if d.Gui then d.Gui.Enabled = false end end
+    end
+end)
+
+PCheckBtn.MouseButton1Click:Connect(function()
+    if not MainFrame.Visible then return end
+    PlayerTeamCheck = not PlayerTeamCheck
+    PCheckBtn.Text = PlayerTeamCheck and "Player Team Check: ON" or "Player Team Check: OFF"
+    PCheckBtn.BackgroundColor3 = PlayerTeamCheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(120, 120, 120)
+end)
+
+NCheckBtn.MouseButton1Click:Connect(function()
+    if not MainFrame.Visible then return end
+    NPCTeamCheck = not NPCTeamCheck
+    NCheckBtn.Text = NPCTeamCheck and "NPC Team Check: ON" or "NPC Team Check: OFF"
+    NCheckBtn.BackgroundColor3 = NPCTeamCheck and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(120, 120, 120)
+end)
